@@ -1,5 +1,11 @@
+import path from "node:path";
 import type { RequestHandler } from "express";
 import DB from "../DB";
+
+// Send the index.html file for the page routes
+export const serveIndex: RequestHandler = (req, res) => {
+  res.sendFile(path.resolve("./public/index.html"));
+};
 
 // Find the token among all the cookies, e.g. "theme=dark; token=abc123"
 const getToken = (cookieHeader = ""): string | undefined => {
