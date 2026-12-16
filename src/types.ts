@@ -29,3 +29,8 @@ export interface Video {
   extractedAudio: boolean;
   resizes: Record<string, Resize>;
 }
+
+export interface HttpError {
+  status: number;
+  message: string;
+}
