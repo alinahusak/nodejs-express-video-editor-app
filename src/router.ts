@@ -31,6 +31,9 @@ export default (server: Express): void => {
   // Upload a video file
   server.post("/api/upload-video", authenticate, Video.uploadVideo);
 
+  // Extract the audio for a video file (can only be done once per video)
+  server.patch("/api/video/extract-audio", authenticate, Video.extractAudio);
+
   // Return a video asset to the client
   server.get("/get-video-asset", authenticate, Video.getVideoAsset);
 };

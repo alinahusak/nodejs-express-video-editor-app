@@ -91,6 +91,54 @@ export const uploadVideo = async (
   }
 };
 
+// Extract the audio for a video file (can only be done once per video)
+export const extractAudio = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const { videoId } = req.query;
+
+  if (typeof videoId !== "string") {
+    return next({ status: 400, message: "Please specify a videoId." });
+  }
+
+  const video = findUserVideo(videoId, req.userId);
+
+  if (!video) {
+    return next({ status: 404, message: "Video not found!" });
+  }
+
+  if (video.extractedAudio) {
+    return next({
+      status: 400,
+      message: "The audio has already been extracted for this video.",
+    });
+  }
+
+  const folder = `./storage/${video.videoId}`;
+  const audioPath = `${folder}/audio.aac`;
+
+  try {
+    await FF.extractAudio(`${folder}/original.${video.extension}`, audioPath);
+
+    // The data could have changed while FFmpeg was running, so read it again
+    const updatedVideo = findUserVideo(videoId, req.userId);
+    if (updatedVideo) {
+      updatedVideo.extractedAudio = true;
+      DB.save();
+    }
+
+    res.status(200).json({
+      status: "success",
+      message: "The audio was extracted successfully!",
+    });
+  } catch (e) {
+    await util.deleteFile(audioPath);
+    return next(e);
+  }
+};
+
 // Return a video asset to the client
 export const getVideoAsset = (
   req: Request,
@@ -128,6 +176,13 @@ export const getVideoAsset = (
       return res.download(
         `original.${video.extension}`,
         `${video.name}.${video.extension}`,
+        options,
+        onFinish
+      );
+    case "audio":
+      return res.download(
+        "audio.aac",
+        `${video.name}-audio.aac`,
         options,
         onFinish
       );
