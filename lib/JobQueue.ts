@@ -8,6 +8,12 @@ export interface ResizeJob {
   height: number;
 }
 
+// Sent by the cluster workers to the primary process, which owns the queue
+export interface ResizeMessage {
+  messageType: "new-resize";
+  data: ResizeJob;
+}
+
 // Runs the resize jobs one by one, so FFmpeg does not take up all the CPU
 export default class JobQueue {
   private jobs: ResizeJob[] = [];

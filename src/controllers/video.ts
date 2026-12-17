@@ -1,3 +1,4 @@
+import cluster from "node:cluster";
 import crypto from "node:crypto";
 import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -6,13 +7,24 @@ import { pipeline } from "node:stream/promises";
 import type { NextFunction, Request, Response } from "express";
 import * as FF from "../../lib/FF";
 import JobQueue from "../../lib/JobQueue";
+import type { ResizeJob, ResizeMessage } from "../../lib/JobQueue";
 import * as util from "../../lib/util";
 import DB from "../DB";
 
 const FORMATS_SUPPORTED = ["mov", "mp4"];
 const MAX_DIMENSION = 4096;
 
-const jobs = new JobQueue();
+// In the cluster mode the queue lives in the primary process
+const jobs = cluster.isPrimary ? new JobQueue() : undefined;
+
+const enqueueResize = (job: ResizeJob): void => {
+  if (jobs) {
+    jobs.enqueue(job);
+  } else {
+    const message: ResizeMessage = { messageType: "new-resize", data: job };
+    process.send?.(message);
+  }
+};
 
 interface ResizeBody {
   videoId?: unknown;
@@ -189,7 +201,7 @@ export const resizeVideo = (
   video.resizes[dimensions] = { processing: true };
   DB.save();
 
-  jobs.enqueue({ videoId: video.videoId, width, height });
+  enqueueResize({ videoId: video.videoId, width, height });
 
   res.status(200).json({
     status: "success",
