@@ -5,10 +5,25 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { NextFunction, Request, Response } from "express";
 import * as FF from "../../lib/FF";
+import JobQueue from "../../lib/JobQueue";
 import * as util from "../../lib/util";
 import DB from "../DB";
 
 const FORMATS_SUPPORTED = ["mov", "mp4"];
+const MAX_DIMENSION = 4096;
+
+const jobs = new JobQueue();
+
+interface ResizeBody {
+  videoId?: unknown;
+  width?: unknown;
+  height?: unknown;
+}
+
+// The video codec only supports even dimensions
+const isValidDimension = (value: number): boolean => {
+  return value > 0 && value <= MAX_DIMENSION && value % 2 === 0;
+};
 
 // Find a video that belongs to the given user
 const findUserVideo = (videoId: unknown, userId?: number) => {
@@ -139,6 +154,49 @@ export const extractAudio = async (
   }
 };
 
+// Resize a video file (creates a new video file)
+export const resizeVideo = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const body: ResizeBody = req.body;
+  const width = Number(body.width);
+  const height = Number(body.height);
+
+  if (!isValidDimension(width) || !isValidDimension(height)) {
+    return next({
+      status: 400,
+      message: `Width and height must be even numbers from 2 to ${MAX_DIMENSION}.`,
+    });
+  }
+
+  const video = findUserVideo(body.videoId, req.userId);
+
+  if (!video) {
+    return next({ status: 404, message: "Video not found!" });
+  }
+
+  const dimensions = `${width}x${height}`;
+
+  if (video.resizes[dimensions]) {
+    return next({
+      status: 400,
+      message: "The video has already been resized to these dimensions.",
+    });
+  }
+
+  video.resizes[dimensions] = { processing: true };
+  DB.save();
+
+  jobs.enqueue({ videoId: video.videoId, width, height });
+
+  res.status(200).json({
+    status: "success",
+    message: "The video is now being processed!",
+  });
+};
+
 // Return a video asset to the client
 export const getVideoAsset = (
   req: Request,
@@ -186,6 +244,25 @@ export const getVideoAsset = (
         options,
         onFinish
       );
+    case "resize": {
+      const { dimensions } = req.query;
+
+      if (typeof dimensions !== "string") {
+        return next({ status: 400, message: "Please specify the dimensions." });
+      }
+
+      // Only finished resizes can be downloaded
+      if (video.resizes[dimensions]?.processing !== false) {
+        return next({ status: 404, message: "Asset not found!" });
+      }
+
+      return res.download(
+        `${dimensions}.${video.extension}`,
+        `${video.name}-${dimensions}.${video.extension}`,
+        options,
+        onFinish
+      );
+    }
     default:
       return next({ status: 400, message: "Unknown asset type." });
   }
