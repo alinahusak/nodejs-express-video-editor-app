@@ -30,4 +30,7 @@ export default (server: Express): void => {
 
   // Upload a video file
   server.post("/api/upload-video", authenticate, Video.uploadVideo);
+
+  // Return a video asset to the client
+  server.get("/get-video-asset", authenticate, Video.getVideoAsset);
 };

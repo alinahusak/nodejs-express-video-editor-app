@@ -10,6 +10,14 @@ import DB from "../DB";
 
 const FORMATS_SUPPORTED = ["mov", "mp4"];
 
+// Find a video that belongs to the given user
+const findUserVideo = (videoId: unknown, userId?: number) => {
+  DB.update();
+  return DB.videos.find(
+    (video) => video.videoId === videoId && video.userId === userId
+  );
+};
+
 // Return the list of all the videos that a logged in user has uploaded
 export const getVideos = (req: Request, res: Response) => {
   DB.update();
@@ -80,5 +88,50 @@ export const uploadVideo = async (
 
     // There is nobody to respond to if the client has cancelled the upload
     if ((e as NodeJS.ErrnoException).code !== "ECONNRESET") return next(e);
+  }
+};
+
+// Return a video asset to the client
+export const getVideoAsset = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const { videoId, type } = req.query;
+
+  if (typeof videoId !== "string" || typeof type !== "string") {
+    return next({
+      status: 400,
+      message: "Please specify both videoId and type.",
+    });
+  }
+
+  const video = findUserVideo(videoId, req.userId);
+
+  if (!video) {
+    return next({ status: 404, message: "Video not found!" });
+  }
+
+  const options = { root: `./storage/${video.videoId}` };
+
+  const onFinish = (error?: Error) => {
+    // Once the headers are sent, the client has just cancelled the download
+    if (error && !res.headersSent) {
+      next({ status: 404, message: "Asset not found!" });
+    }
+  };
+
+  switch (type) {
+    case "thumbnail":
+      return res.sendFile("thumbnail.jpg", options, onFinish);
+    case "original":
+      return res.download(
+        `original.${video.extension}`,
+        `${video.name}.${video.extension}`,
+        options,
+        onFinish
+      );
+    default:
+      return next({ status: 400, message: "Unknown asset type." });
   }
 };
