@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import * as User from "./controllers/user";
+import * as Video from "./controllers/video";
 import { authenticate, serveIndex } from "./middleware";
 
 export default (server: Express): void => {
@@ -21,4 +22,12 @@ export default (server: Express): void => {
 
   // Update a user info
   server.put("/api/user", authenticate, User.updateUser);
+
+  // ------ Video routes ------ //
+
+  // Return the list of all the videos that a logged in user has uploaded
+  server.get("/api/videos", authenticate, Video.getVideos);
+
+  // Upload a video file
+  server.post("/api/upload-video", authenticate, Video.uploadVideo);
 };
